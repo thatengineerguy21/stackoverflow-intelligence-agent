@@ -1,0 +1,5 @@
+google-adk
+toolbox-core
+google-cloud-aiplatform
+fastapi
+uvicorn[standard]

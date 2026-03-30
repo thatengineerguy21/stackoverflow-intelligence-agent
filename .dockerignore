@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+venv
+mcp_toolbox/toolbox
+README.md
+.vscode
+.idea
+.DS_Store
+Thumbs.db

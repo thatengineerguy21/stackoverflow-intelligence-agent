@@ -1,0 +1,108 @@
+sources:
+  bigquery-source:
+    kind: bigquery
+    project: ${PROJECT_ID}
+    location: US
+
+tools:
+  search-questions:
+    kind: bigquery-sql
+    source: bigquery-source
+    description: >
+      Search StackOverflow questions by keyword or topic.
+      Returns question title, score, view count, answer count, tags, and creation date.
+      Use this when the user wants to find questions about a specific technology or problem.
+    statement: >
+      SELECT
+        id,
+        title,
+        score,
+        view_count,
+        answer_count,
+        tags,
+        FORMAT_TIMESTAMP('%Y-%m-%d', creation_date) AS created_at
+      FROM `bigquery-public-data.stackoverflow.posts_questions`
+      WHERE LOWER(title) LIKE CONCAT('%', LOWER(@search_term), '%')
+        OR LOWER(tags) LIKE CONCAT('%', LOWER(@search_term), '%')
+      ORDER BY score DESC
+      LIMIT 10
+    parameters:
+      - name: search_term
+        type: string
+        description: "The keyword or topic to search for (e.g. 'kubernetes', 'python async', 'react hooks')"
+
+  get-top-answers:
+    kind: bigquery-sql
+    source: bigquery-source
+    description: >
+      Get the highest-voted answers for a specific StackOverflow question by its ID.
+      Returns the answer body text, score, and whether it was accepted.
+      Use this when the user wants to see the best answers to a specific question.
+    statement: >
+      SELECT
+        a.id AS answer_id,
+        a.score,
+        a.is_accepted,
+        LEFT(a.body, 1000) AS answer_preview,
+        FORMAT_TIMESTAMP('%Y-%m-%d', a.creation_date) AS created_at
+      FROM `bigquery-public-data.stackoverflow.posts_answers` a
+      WHERE a.parent_id = @question_id
+      ORDER BY a.score DESC
+      LIMIT 5
+    parameters:
+      - name: question_id
+        type: integer
+        description: "The StackOverflow question ID to get answers for"
+
+  get-tag-trends:
+    kind: bigquery-sql
+    source: bigquery-source
+    description: >
+      Get trending technology tags on StackOverflow for a given year.
+      Shows the most popular tags by number of questions asked.
+      Use this to understand which technologies are trending.
+    statement: >
+      SELECT
+        tag,
+        COUNT(*) AS question_count
+      FROM `bigquery-public-data.stackoverflow.posts_questions`,
+        UNNEST(SPLIT(tags, '|')) AS tag
+      WHERE EXTRACT(YEAR FROM creation_date) = @year
+        AND tag != ''
+      GROUP BY tag
+      ORDER BY question_count DESC
+      LIMIT 20
+    parameters:
+      - name: year
+        type: integer
+        description: "The year to analyze trends for (e.g. 2023, 2022)"
+
+  get-question-stats:
+    kind: bigquery-sql
+    source: bigquery-source
+    description: >
+      Get aggregate statistics about StackOverflow questions for a specific tag/technology.
+      Returns total questions, average score, average views, and answer rate.
+      Use this to understand the overall health and activity of a technology community.
+    statement: >
+      SELECT
+        COUNT(*) AS total_questions,
+        ROUND(AVG(score), 2) AS avg_score,
+        ROUND(AVG(view_count), 0) AS avg_views,
+        ROUND(AVG(answer_count), 2) AS avg_answers,
+        ROUND(COUNTIF(answer_count > 0) * 100.0 / COUNT(*), 1) AS pct_answered,
+        MIN(FORMAT_TIMESTAMP('%Y-%m-%d', creation_date)) AS earliest_question,
+        MAX(FORMAT_TIMESTAMP('%Y-%m-%d', creation_date)) AS latest_question
+      FROM `bigquery-public-data.stackoverflow.posts_questions`
+      WHERE LOWER(tags) LIKE CONCAT('%', LOWER(@tag), '%')
+    parameters:
+      - name: tag
+        type: string
+        description: "The technology tag to get statistics for (e.g. 'python', 'javascript', 'docker')"
+
+toolsets:
+  stackoverflow:
+    - search-questions
+    - get-top-answers
+    - get-tag-trends
+    - get-question-stats
